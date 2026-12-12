@@ -1171,6 +1171,66 @@ function mergeRepos(repos){
   return changed;
 }
 
+/* 版本号与图标跟随仓库：直接读各仓库 package.json（raw CDN，不吃 GitHub API 额度） */
+const PKG_KEY = "hub:pkg:v1", PKG_TTL = 30*60*1000;
+let pkgCache = null;
+function pkgLoad(){
+  if(pkgCache) return pkgCache;
+  try{ pkgCache = JSON.parse(localStorage.getItem(PKG_KEY) || "{}") || {}; }catch(e){ pkgCache = {}; }
+  return pkgCache;
+}
+function pkgSave(){ try{ localStorage.setItem(PKG_KEY, JSON.stringify(pkgLoad())); }catch(e){} }
+function pkgApply(x, rec){
+  let ch = 0;
+  if(rec.v && x.v !== rec.v){ x.v = rec.v; ch++; }
+  if(rec.ic && x.ic !== rec.ic){ x.ic = rec.ic; ch++; }
+  return ch;
+}
+async function fetchPkg(name){
+  for(const br of ["main","master"]){
+    try{
+      const r = await fetch("https://raw.githubusercontent.com/nircikt/"+name+"/"+br+"/package.json", {cache:"no-store"});
+      if(r.ok) return await r.json();
+    }catch(e){}
+  }
+  return null;
+}
+let pkgRunning = false;
+async function refreshPkgs(force){
+  if(pkgRunning) return 0;
+  pkgRunning = true;
+  try{
+    const cache = pkgLoad(), now = Date.now();
+    let changed = 0;
+    const todo = [];
+    DATA.forEach(x=>{
+      if(!x.n || x.g === "skill") return;
+      const c = cache[x.n];
+      if(c && !force && now - (c.at||0) < PKG_TTL){ changed += pkgApply(x, c); return; }
+      todo.push(x);
+    });
+    let i = 0;
+    const worker = async ()=>{
+      while(i < todo.length){
+        const x = todo[i++];
+        const pkg = await fetchPkg(x.n);
+        const rec = {at: Date.now()};
+        if(pkg){
+          if(pkg.version) rec.v = String(pkg.version);
+          const ic = pkg.magpie && pkg.magpie.icon;
+          if(typeof ic === "string" && ic.startsWith("data:")) rec.ic = ic;
+          changed += pkgApply(x, rec);
+        }
+        cache[x.n] = rec;
+      }
+    };
+    await Promise.all(Array.from({length:6}, worker));
+    pkgSave();
+    if(changed){ chips(); render(); }
+    return changed;
+  }finally{ pkgRunning = false; }
+}
+
 let syncing = false;
 async function syncRepos(force){
   if(syncing) return;
@@ -1228,6 +1288,10 @@ async function syncRepos(force){
     if(!usedCache) setSync("离线 · 内置快照", "err", (e.message || "网络不可用") + " · 点 ↻ 重试，或填 Token 提升额度");
   }finally{
     syncing = false; if(btn) btn.disabled = false;
+    refreshPkgs(force).then(n=>{
+      if(n) setSync("已同步 · 版本/图标已更新 · " + fmtTime(Date.now()), "live",
+                    "版本号与图标取自各仓库 package.json，插件发新版后本页自动跟随");
+    }).catch(()=>{});
   }
 }
 

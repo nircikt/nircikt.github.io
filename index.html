@@ -1141,6 +1141,7 @@ function mergeRepos(repos){
   all.forEach(r=>{
     const name = r.name;
     if(name === "nircikt.github.io" || name === "nircikt" || r.fork) return;   // 站点自身、首页仓库与别人的 fork 不进列表
+    if(tombSet().has(name)) return;                                          // 已删除/已转私有：旧缓存不得把它复活
     if(DATA.some(x=>x.n === name)) return;
     const g = jGroup(name);
     const full = jCmd(name, g);
@@ -1238,6 +1239,8 @@ function patchApply(){
   const T = tombSet();
   let dropped = false;
   for(let i = DATA.length - 1; i >= 0; i--){ if(T.has(DATA[i].n)){ DATA.splice(i,1); dropped = true; } }
+  if(dropped) tombSave();
+  if(T.size) tombSave();
   let p = null;
   try{ p = JSON.parse(localStorage.getItem(PATCH_KEY) || "null"); }catch(e){}
   if(!p || !Array.isArray(p.ups) || !p.ups.length) return dropped;
@@ -1275,16 +1278,24 @@ function tombSet(){
 }
 function tombSave(){ try{ localStorage.setItem(TOMB_KEY, JSON.stringify([...tombSet()])); }catch(e){} }
 
-async function pruneGone(repos){
+async function pruneGone(repos, fresh){
   if(!Array.isArray(repos) || repos.length >= 100) return 0;   // 列表不完整就不动手，防 API 抖动误删
   const names = new Set(repos.filter(r=>!r.fork).map(r=>r.name));
   const T = tombSet();
   let dirty = false, removed = 0;
-  [...T].forEach(n=>{ if(names.has(n)){ T.delete(n); dirty = true; } });   // 又公开了就解除墓碑
   const hdr = {Accept:"application/vnd.github+json"};
   let tok = ""; try{ tok = localStorage.getItem(TOKEN_KEY) || ""; }catch(e){}
   if(tok) hdr.Authorization = "Bearer " + tok;
-  for(const x of DATA.filter(y=>!names.has(y.n))){
+  if(fresh){                       // 只有刚拉的新列表才可能解除墓碑，且要逐个核实仓库真的回来了
+    for(const n of [...T]){
+      if(!names.has(n)) continue;
+      try{
+        const r = await fetch("https://api.github.com/repos/nircikt/"+n, {headers:hdr, cache:"no-store"});
+        if(r.ok){ T.delete(n); dirty = true; }
+      }catch(e){}
+    }
+  }
+  for(const x of DATA.filter(y=>!names.has(y.n) && !T.has(y.n))){
     try{
       const r = await fetch("https://api.github.com/repos/nircikt/"+x.n, {headers:hdr, cache:"no-store"});
       if(r.status === 404){                     // 逐个核实，确认没了才删
@@ -1299,7 +1310,7 @@ async function pruneGone(repos){
 }
 
 let syncing = false;
-let lastRepos = null;
+let lastRepos = null, lastFresh = false;
 async function syncRepos(force){
   if(syncing) return;
   syncing = true;
@@ -1311,7 +1322,7 @@ async function syncRepos(force){
     try{
       const c = JSON.parse(localStorage.getItem(SYNC_KEY) || "null");
       if(c && Array.isArray(c.repos) && Date.now() - c.t < SYNC_TTL){
-        lastRepos = c.repos;
+        lastRepos = c.repos; lastFresh = false;
         const ch = mergeRepos(c.repos);
         setSync((ch ? "已更新 · " : "已是最新 · ") + new Date(c.t).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}), "live");
         syncing = false; if(btn) btn.disabled = false;
@@ -1340,7 +1351,7 @@ async function syncRepos(force){
     const repos = await r.json();
     if(!Array.isArray(repos)) throw new Error("返回不是数组");
     try{ localStorage.setItem(SYNC_KEY, JSON.stringify({t:Date.now(), repos})); }catch(e){}
-    lastRepos = repos;
+    lastRepos = repos; lastFresh = true;
     const ch = mergeRepos(repos);
     setSync((ch ? "已同步 · 有更新 · " : "已是最新 · ") + fmtTime(Date.now()), "live","数据来自 GitHub API，" + (ch?"本次发现仓库变化，已刷新页面":"与线上一致"));
     showTokenHint(false);
@@ -1358,7 +1369,7 @@ async function syncRepos(force){
     if(!usedCache) setSync("离线 · 内置快照", "err", (e.message || "网络不可用") + " · 点 ↻ 重试，或填 Token 提升额度");
   }finally{
     syncing = false; if(btn) btn.disabled = false;
-    if(lastRepos) pruneGone(lastRepos).catch(()=>{});
+    if(lastRepos) pruneGone(lastRepos, lastFresh).catch(()=>{});
     refreshPkgs(force).then(n=>{
       if(n) setSync("已同步 · 版本/图标已更新 · " + fmtTime(Date.now()), "live",
                     "版本号与图标取自各仓库 package.json，插件发新版后本页自动跟随");

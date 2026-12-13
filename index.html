@@ -481,7 +481,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 44px;color:var(--faint);f
 <div class="wrap">
   <section class="hero">
     <span class="idbadge"><i class="dot"></i>插件仓库</span>
-    <div class="kick">收录插件 · 技能 · 工具<i></i>更新于 <b>2026-12-12</b></div>
+    <div class="kick">收录插件 · 技能 · 工具<i></i>更新于 <b id="hubdate">2026-12-12</b></div>
     <h1>需要的插件，<span class="hl">装上就用</span></h1>
     <p class="lede">一个 dsh 插件仓库，插件、技能、工具一站收齐。免费、开源，不需要登录，密钥只留在本机。</p>
     <div class="statpills">
@@ -752,6 +752,12 @@ function render(){
     b.textContent = n;
   });
   const cnt = document.getElementById("count");
+  /* 顶部「更新于」跟随数据：取所有卡片里最新的仓库更新时间，而不是构建时写死的日期 */
+  const hd = document.getElementById("hubdate");
+  if(hd){
+    const latest = DATA.reduce((a,x)=> ((x.t||"") > a ? x.t : a), "");
+    if(latest && hd.textContent !== latest) hd.textContent = latest;
+  }
   if(cnt){
     const bits = [];
     if(state.g !== "all") bits.push(state.g === "star" ? "收藏" : GNAME[state.g]);

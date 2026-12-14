@@ -1314,7 +1314,7 @@ function patchCollect(){
 
 /* 仓库被删/转私有：确认后从主页移除并记墓碑，防止旧缓存把它复活 */
 const TOMB_KEY = "hub:tomb:v1";
-const GONE = new Set(["magpie-trae","magpie-bansos","magpie-workbuddy"]); // 手动隐藏，仓库重新公开也不展示
+const GONE = new Set(["magpie-trae","magpie-bansos","magpie-workbuddy","magpie-plugin"]); // 手动隐藏，仓库重新公开也不展示
 let tomb = null;
 function tombSet(){
   if(tomb) return tomb;

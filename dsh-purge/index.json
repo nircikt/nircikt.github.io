@@ -27,6 +27,18 @@
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxNjY1MzQiLz48dGV4dCB4PSIzMiIgeT0iNDUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IndoaXRlIiBmb250LXNpemU9IjQ0IiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+UDwvdGV4dD48L3N2Zz4=",
       "versions": [
         {
+          "version": "1.8.25",
+          "publishTimestamp": 1798122268,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/nircikt/dsh-purge",
+            "commit": "3d85fe93b6ebb3c908eb0f67399f2e5f29a3795f"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.1 <0.4.0-0"
+          }
+        },
+        {
           "version": "1.8.24",
           "publishTimestamp": 1798075803,
           "source": {
